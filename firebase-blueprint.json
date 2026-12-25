@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted registry document granting administrator privileges to a Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" },
+        "grantedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "email", "grantedAt", "grantedBy"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII isolated from public reads.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "favoriteTeam": { "type": "string", "minLength": 2, "maxLength": 10, "pattern": "^[A-Z0-9]+$" },
+        "role": { "type": "string", "enum": ["fan", "admin"] },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "favoriteTeam", "role", "createdAt", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII fan prediction standings entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "favoriteTeam": { "type": "string", "minLength": 2, "maxLength": 10, "pattern": "^[A-Z0-9]+$" },
+        "points": { "type": "number", "description": "Virtual prediction points balance (>= 0)." },
+        "predictionsTotal": { "type": "number" },
+        "predictionsWon": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "streak": { "type": "number" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "favoriteTeam", "points", "predictionsTotal", "predictionsWon", "accuracy", "streak", "updatedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Cricket match metadata, scoreboard state, innings data, and venue details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "series": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "matchNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "format": { "type": "string", "enum": ["T20I", "T20", "ODI"] },
+        "status": { "type": "string", "enum": ["live", "upcoming", "completed"] },
+        "statusNote": { "type": "string", "maxLength": 200 },
+        "startTime": { "type": "string", "maxLength": 60 },
+        "totalOvers": { "type": "number" },
+        "target": { "type": "number" },
+        "bannerUrl": { "type": "string", "maxLength": 500 },
+        "teamA": { "type": "object" },
+        "teamB": { "type": "object" },
+        "innings": { "type": "array" },
+        "partnerships": { "type": "array" },
+        "venue": { "type": "object" },
+        "playingXI": { "type": "object" },
+        "playerOfMatch": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "series", "matchNumber", "format", "status", "statusNote", "startTime", "totalOvers", "bannerUrl", "teamA", "teamB", "innings", "partnerships", "venue", "playingXI", "updatedAt"]
+    },
+    "BallEvent": {
+      "title": "BallEvent",
+      "description": "Individual delivery ball-by-ball commentary document under a match.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "over": { "type": "number" },
+        "ballInOver": { "type": "number" },
+        "overLabel": { "type": "string", "maxLength": 16 },
+        "batter": { "type": "string", "maxLength": 80 },
+        "bowler": { "type": "string", "maxLength": 80 },
+        "runsScored": { "type": "number" },
+        "eventType": { "type": "string", "enum": ["dot", "run", "four", "six", "wicket", "wide", "noball"] },
+        "badgeLabel": { "type": "string", "maxLength": 8 },
+        "headline": { "type": "string", "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 600 },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "scoreAfter": { "type": "string", "maxLength": 24 },
+        "seq": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "over", "ballInOver", "overLabel", "batter", "bowler", "runsScored", "eventType", "badgeLabel", "headline", "description", "timestamp", "scoreAfter", "seq", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Fan chat message scoped to a specific cricket match.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "teamSupport": { "type": "string", "minLength": 2, "maxLength": 10, "pattern": "^[A-Z0-9]+$" },
+        "text": { "type": "string", "minLength": 2, "maxLength": 280 },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "likes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "userId", "userName", "teamSupport", "text", "timestamp", "likes", "createdAt"]
+    },
+    "Prediction": {
+      "title": "Prediction",
+      "description": "Virtual points-only run prediction placed by a verified fan on a live match.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchLabel": { "type": "string", "maxLength": 40 },
+        "market": { "type": "string", "enum": ["next_ball", "next_over"] },
+        "pickId": { "type": "string", "maxLength": 40 },
+        "pickLabel": { "type": "string", "maxLength": 60 },
+        "stakePoints": { "type": "number" },
+        "multiplier": { "type": "number" },
+        "potentialPoints": { "type": "number" },
+        "awardedPoints": { "type": "number" },
+        "targetRef": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "won", "lost"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "maxLength": 32 },
+        "resolutionNote": { "type": "string", "maxLength": 200 }
+      },
+      "required": ["userId", "userName", "matchId", "matchLabel", "market", "pickId", "pickLabel", "stakePoints", "multiplier", "potentialPoints", "awardedPoints", "targetRef", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin UID registry. Only existing admins or the bootstrapped owner email can create or modify entries."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII (email) restricted strictly to owner and admins."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII fan points leaderboard."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Match metadata, live scoreboard state, innings tables, partnerships, and venue info."
+    },
+    "/matches/{matchId}/balls/{ballId}": {
+      "schema": { "$ref": "#/entities/BallEvent" },
+      "description": "Ball-by-ball commentary events belonging to a parent match."
+    },
+    "/matches/{matchId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time fan chat room scoped to a parent match."
+    },
+    "/predictions/{predictionId}": {
+      "schema": { "$ref": "#/entities/Prediction" },
+      "description": "Points-only fan run predictions readable only by owning fan or admin."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Krikbuzz Live",
+  "description": "AI Cricket Match Centre with live scoreboard, ball-by-ball commentary, match details, fan chat, points-only run predictions, leaderboard, AI Ask the Match chatbot, and AI innings summary.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

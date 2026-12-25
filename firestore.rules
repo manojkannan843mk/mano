@@ -1,0 +1,350 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'spogebob2004@gmail.com'
+      );
+    }
+
+    function isValidTeamCode(val) {
+      return val is string && val.size() >= 2 && val.size() <= 10 && val.matches('^[A-Z0-9]+$');
+    }
+
+    function isOptionalUrl(data, key) {
+      return !(key in data) || (data[key] is string && data[key].size() <= 500);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidAdminRecord(data, docId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt', 'grantedBy'])
+        && isValidId(data.uid)
+        && data.uid == docId
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.grantedAt is timestamp
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128;
+    }
+
+    function isValidUserProfile(data, docId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'favoriteTeam', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'favoriteTeam', 'role', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == docId
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
+        && isValidTeamCode(data.favoriteTeam)
+        && data.role in ['fan', 'admin']
+        && isOptionalUrl(data, 'avatarUrl')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, docId) {
+      return data.keys().hasAll(['userId', 'name', 'favoriteTeam', 'points', 'predictionsTotal', 'predictionsWon', 'accuracy', 'streak', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'name', 'favoriteTeam', 'points', 'predictionsTotal', 'predictionsWon', 'accuracy', 'streak', 'avatarUrl', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == docId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && isValidTeamCode(data.favoriteTeam)
+        && data.points is number && data.points >= 0 && data.points <= 10000000
+        && data.predictionsTotal is number && data.predictionsTotal >= 0
+        && data.predictionsWon is number && data.predictionsWon >= 0 && data.predictionsWon <= data.predictionsTotal
+        && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100
+        && data.streak is number && data.streak >= 0
+        && isOptionalUrl(data, 'avatarUrl')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatch(data, docId) {
+      return data.keys().hasAll(['id', 'series', 'matchNumber', 'format', 'status', 'statusNote', 'startTime', 'totalOvers', 'bannerUrl', 'teamA', 'teamB', 'innings', 'partnerships', 'venue', 'playingXI', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'series', 'matchNumber', 'format', 'status', 'statusNote', 'startTime', 'totalOvers', 'target', 'bannerUrl', 'teamA', 'teamB', 'innings', 'partnerships', 'venue', 'playingXI', 'playerOfMatch', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.series is string && data.series.size() >= 2 && data.series.size() <= 120
+        && data.matchNumber is string && data.matchNumber.size() >= 1 && data.matchNumber.size() <= 40
+        && data.format in ['T20I', 'T20', 'ODI']
+        && data.status in ['live', 'upcoming', 'completed']
+        && data.statusNote is string && data.statusNote.size() <= 200
+        && data.startTime is string && data.startTime.size() <= 60
+        && data.totalOvers is number && data.totalOvers >= 1 && data.totalOvers <= 50
+        && (!('target' in data) || data.target == null || (data.target is number && data.target >= 1 && data.target <= 1000))
+        && data.bannerUrl is string && data.bannerUrl.size() <= 500
+        && data.teamA is map
+        && data.teamB is map
+        && data.innings is list && data.innings.size() <= 4
+        && (data.innings.size() == 0 || data.innings[0] is map)
+        && data.partnerships is list && data.partnerships.size() <= 20
+        && (data.partnerships.size() == 0 || data.partnerships[0] is map)
+        && data.venue is map
+        && data.playingXI is map
+        && (!('playerOfMatch' in data) || (data.playerOfMatch is string && data.playerOfMatch.size() <= 100))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBallEvent(data, docId) {
+      return data.keys().hasAll(['id', 'over', 'ballInOver', 'overLabel', 'batter', 'bowler', 'runsScored', 'eventType', 'badgeLabel', 'headline', 'description', 'timestamp', 'scoreAfter', 'seq', 'createdAt'])
+        && data.keys().hasOnly(['id', 'over', 'ballInOver', 'overLabel', 'batter', 'bowler', 'runsScored', 'eventType', 'badgeLabel', 'headline', 'description', 'timestamp', 'scoreAfter', 'seq', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.over is number && data.over >= 0 && data.over <= 50
+        && data.ballInOver is number && data.ballInOver >= 0 && data.ballInOver <= 12
+        && data.overLabel is string && data.overLabel.size() >= 1 && data.overLabel.size() <= 16
+        && data.batter is string && data.batter.size() >= 1 && data.batter.size() <= 80
+        && data.bowler is string && data.bowler.size() >= 1 && data.bowler.size() <= 80
+        && data.runsScored is number && data.runsScored >= 0 && data.runsScored <= 12
+        && data.eventType in ['dot', 'run', 'four', 'six', 'wicket', 'wide', 'noball']
+        && data.badgeLabel is string && data.badgeLabel.size() >= 1 && data.badgeLabel.size() <= 8
+        && data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 180
+        && data.description is string && data.description.size() <= 600
+        && data.timestamp is string && data.timestamp.size() <= 32
+        && data.scoreAfter is string && data.scoreAfter.size() <= 24
+        && data.seq is number && data.seq >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data, matchId) {
+      return data.keys().hasAll(['matchId', 'userId', 'userName', 'teamSupport', 'text', 'timestamp', 'likes', 'createdAt'])
+        && data.keys().hasOnly(['id', 'matchId', 'userId', 'userName', 'avatarUrl', 'teamSupport', 'text', 'timestamp', 'likes', 'createdAt'])
+        && (!('id' in data) || isValidId(data.id))
+        && isValidId(data.matchId) && data.matchId == matchId
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 60
+        && isOptionalUrl(data, 'avatarUrl')
+        && isValidTeamCode(data.teamSupport)
+        && data.text is string && data.text.size() >= 2 && data.text.size() <= 280
+        && data.timestamp is string && data.timestamp.size() <= 32
+        && data.likes is number && data.likes >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrediction(data) {
+      return data.keys().hasAll(['userId', 'userName', 'matchId', 'matchLabel', 'market', 'pickId', 'pickLabel', 'stakePoints', 'multiplier', 'potentialPoints', 'awardedPoints', 'targetRef', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'matchId', 'matchLabel', 'market', 'pickId', 'pickLabel', 'stakePoints', 'multiplier', 'potentialPoints', 'awardedPoints', 'targetRef', 'status', 'createdAt', 'resolvedAt', 'resolutionNote'])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 60
+        && isValidId(data.matchId)
+        && data.matchLabel is string && data.matchLabel.size() <= 40
+        && data.market in ['next_ball', 'next_over']
+        && data.pickId is string && data.pickId.size() >= 1 && data.pickId.size() <= 40
+        && data.pickLabel is string && data.pickLabel.size() >= 1 && data.pickLabel.size() <= 60
+        && data.stakePoints is number && data.stakePoints >= 25 && data.stakePoints <= 500
+        && data.multiplier is number && data.multiplier >= 1.0 && data.multiplier <= 10.0
+        && data.potentialPoints is number && data.potentialPoints >= 25 && data.potentialPoints <= 5000
+        && data.potentialPoints <= data.stakePoints * data.multiplier + 1
+        && data.awardedPoints is number && data.awardedPoints >= 0 && data.awardedPoints <= 5000
+        && data.targetRef is string && data.targetRef.size() >= 1 && data.targetRef.size() <= 40
+        && data.status in ['pending', 'won', 'lost']
+        && data.createdAt is timestamp
+        && (!('resolvedAt' in data) || (data.resolvedAt is string && data.resolvedAt.size() <= 32))
+        && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 200));
+    }
+
+    // --- /test/connection startup connectivity check ---
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // --- /admins/{userId} (Trusted Role Registry) ---
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminRecord(incoming(), userId) && incoming().grantedAt == request.time;
+      allow update: if isAdmin() && isValidId(userId) && isValidAdminRecord(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().grantedAt == existing().grantedAt;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- /users/{userId} (PII Isolated Profiles) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'fan' || isAdmin());
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteTeam', 'role', 'avatarUrl', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteTeam', 'avatarUrl', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- /leaderboard/{userId} (Public Non-PII Standings) ---
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.points >= 0;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().points == 1000
+            && incoming().predictionsTotal == 0
+            && incoming().predictionsWon == 0
+            && incoming().accuracy == 0
+            && incoming().streak == 0
+          )
+        );
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'favoriteTeam', 'points', 'predictionsTotal', 'predictionsWon', 'accuracy', 'streak', 'avatarUrl', 'updatedAt'])) ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'favoriteTeam', 'avatarUrl', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'updatedAt'])
+            && incoming().points < existing().points
+            && (existing().points - incoming().points) >= 25
+            && (existing().points - incoming().points) <= 500
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // --- /matches/{matchId} (Public Read, Admin Write) ---
+    match /matches/{matchId} {
+      allow get: if isValidId(matchId);
+      allow list: if resource.data.status in ['live', 'upcoming', 'completed'];
+      allow create: if isAdmin()
+        && isValidId(matchId)
+        && isValidMatch(incoming(), matchId)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(matchId)
+        && isValidMatch(incoming(), matchId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(matchId);
+
+      // --- /matches/{matchId}/balls/{ballId} (Ball-by-Ball Commentary) ---
+      match /balls/{ballId} {
+        allow get: if isValidId(matchId) && isValidId(ballId);
+        allow list: if resource.data.seq >= 0;
+        allow create: if isAdmin()
+          && isValidId(matchId) && isValidId(ballId)
+          && isValidBallEvent(incoming(), ballId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/matches/$(matchId));
+        allow update: if isAdmin()
+          && isValidId(matchId) && isValidId(ballId)
+          && isValidBallEvent(incoming(), ballId)
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isAdmin() && isValidId(matchId) && isValidId(ballId);
+      }
+
+      // --- /matches/{matchId}/messages/{messageId} (Fan Chat Room) ---
+      match /messages/{messageId} {
+        allow get: if isValidId(matchId) && isValidId(messageId);
+        allow list: if resource.data.matchId == matchId;
+        allow create: if isVerified()
+          && isValidId(matchId) && isValidId(messageId)
+          && isValidChatMessage(incoming(), matchId)
+          && incoming().userId == request.auth.uid
+          && incoming().likes == 0
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/matches/$(matchId));
+        allow update: if isVerified()
+          && isValidId(matchId) && isValidId(messageId)
+          && isValidChatMessage(incoming(), matchId)
+          && incoming().userId == existing().userId
+          && incoming().matchId == existing().matchId
+          && incoming().createdAt == existing().createdAt
+          && (
+            isAdmin() ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['likes'])
+              && incoming().likes == existing().likes + 1
+            )
+          );
+        allow delete: if isVerified()
+          && isValidId(matchId) && isValidId(messageId)
+          && (existing().userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // --- /predictions/{predictionId} (Points-Only Predictions, Owner or Admin Read) ---
+    match /predictions/{predictionId} {
+      allow get: if isSignedIn() && isValidId(predictionId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(predictionId)
+        && isValidPrediction(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().awardedPoints == 0
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/matches/$(incoming().matchId))
+        && get(/databases/$(database)/documents/matches/$(incoming().matchId)).data.status == 'live'
+        // Atomicity Guarantee: Stake points MUST be deducted from leaderboard in the same batch
+        && getAfter(/databases/$(database)/documents/leaderboard/$(request.auth.uid)).data.points
+           == get(/databases/$(database)/documents/leaderboard/$(request.auth.uid)).data.points - incoming().stakePoints;
+      allow update: if isAdmin()
+        && isValidId(predictionId)
+        && isValidPrediction(incoming())
+        && incoming().userId == existing().userId
+        && incoming().matchId == existing().matchId
+        && incoming().stakePoints == existing().stakePoints
+        && incoming().createdAt == existing().createdAt
+        && existing().status == 'pending'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'awardedPoints', 'resolvedAt', 'resolutionNote']);
+      allow delete: if isAdmin() && isValidId(predictionId);
+    }
+  }
+}
